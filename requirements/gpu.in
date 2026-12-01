@@ -1,0 +1,14 @@
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128
+unsloth==2026.11.13
+unsloth_zoo==2026.11.13
+trl==1.12.0
+transformers==5.17.0
+peft==0.22.0
+datasets==4.8.5
+accelerate==1.16.0
+bitsandbytes==0.50.2
+wandb==0.31.2
+sqlglot==30.36.0
+pyyaml==6.0.4
+gdown==6.5.2

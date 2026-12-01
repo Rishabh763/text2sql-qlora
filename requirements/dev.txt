@@ -1,0 +1,18 @@
+# Tests and lint on CPU (Python 3.11+). Add cpu-train.txt to run the tiny training tests too.
+fastapi==0.165.0
+uvicorn==0.55.0
+python-multipart==0.0.34
+httpx==0.29.0
+gradio==6.32.0
+sqlglot==30.36.0
+pandas==3.1.2
+numpy==2.4.6
+pyyaml==6.0.4
+datasets==4.8.5
+transformers==5.17.0
+tokenizers==0.23.3
+jinja2==3.1.6
+huggingface-hub==1.33.0
+pytest==9.2.0
+pytest-cov==7.1.0
+ruff==0.17.6

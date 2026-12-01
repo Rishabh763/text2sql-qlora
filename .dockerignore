@@ -1,0 +1,9 @@
+.venv
+.cache
+.git
+data
+outputs
+notebooks
+tests
+**/__pycache__
+*.gguf

@@ -1,0 +1,19 @@
+# Evaluation settings. Override any value with --set section.key=value.
+model:
+  name: Qwen/Qwen2.5-Coder-1.5B-Instruct # or Qwen/Qwen2.5-Coder-0.5B-Instruct
+  load_in_4bit: true # same NF4 precision for every mode, so differences come from training
+data:
+  spider_dir: data/spider
+  source: hf # hf | official
+  sample_rows: 3
+  max_schema_tokens: 1400 # keep equal to configs/train.yaml
+  shot_schema_tokens: 500 # per demonstration, few-shot only
+  few_shot_k: 3
+generation:
+  batch_size: 16
+  max_new_tokens: 256
+  sc_temperature: 0.7
+execution:
+  timeout_s: 5.0
+seed: 42
+output_dir: outputs/eval

@@ -1,0 +1,8 @@
+# Hugging Face Space (CPU). gradio itself is installed by the Space from sdk_version.
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+llama-cpp-python==0.3.36
+sqlglot==30.36.0
+pandas==3.1.2
+numpy==2.4.6
+pyyaml==6.0.4
+huggingface-hub==1.33.0

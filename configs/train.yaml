@@ -1,0 +1,42 @@
+# Every training hyperparameter lives here. Override with --set section.key=value.
+model:
+  name: unsloth/Qwen2.5-Coder-1.5B-Instruct # or unsloth/Qwen2.5-Coder-0.5B-Instruct
+  max_seq_length: 2048
+  load_in_4bit: true # NF4
+
+lora:
+  r: 16 # ablation: --rank 8 | 16 | 64
+  alpha: 32 # --rank keeps alpha/r fixed unless --lora-alpha is given
+  dropout: 0.0
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+data:
+  spider_dir: data/spider
+  source: hf # hf | official
+  include_others: true
+  val_fraction: 0.05
+  sample_rows: 3
+  max_schema_tokens: 1400 # leaves room for question and SQL within max_seq_length
+  limit_examples: null # cap train and val rows for smoke runs only
+
+train:
+  output_dir: outputs/train
+  epochs: 2
+  per_device_batch_size: 4
+  gradient_accumulation_steps: 4 # effective batch 16
+  learning_rate: 2.0e-4
+  lr_scheduler: cosine
+  warmup_ratio: 0.03
+  weight_decay: 0.01
+  optimizer: adamw_8bit
+  logging_steps: 10
+  seed: 42
+  max_steps: -1 # > 0 for a quick smoke run
+
+wandb:
+  enabled: false
+  project: text2sql-qlora
+
+hub:
+  repo_name: text2sql-qwen2.5-coder-1.5b-spider-qlora # pushed to <your user>/<repo_name> if HF_TOKEN is set
+  private: true

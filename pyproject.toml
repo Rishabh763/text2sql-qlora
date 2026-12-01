@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "text2sql-qlora"
+version = "0.1.0"
+description = "QLoRA fine-tuned Text-to-SQL with execution-based evaluation and a safe demo"
+readme = "README.md"
+requires-python = ">=3.11"
+# Exact versions live in requirements/*.txt; these are only the import-time minimum.
+dependencies = ["pyyaml>=6", "sqlglot==30.36.0", "pandas>=2.1", "numpy>=1.26"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = "-q"
+markers = [
+  "torch: needs CPU torch/trl/peft (skipped when not installed)",
+  "network: needs downloaded data, models or internet access (skipped otherwise)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["notebooks", "data", ".cache"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003", "SIM108"]
