@@ -5,11 +5,13 @@ execution accuracy against zero-shot and few-shot baselines on databases never s
 and serve the result as a demo where anyone can upload a SQLite file or CSVs and ask questions in
 English.
 
-**Demo:** _placeholder, add your Space URL after deploying_ ·
-**Model:** _placeholder, add your Hub URL_
+**Demo:** [Hugging Face Space](https://huggingface.co/spaces/Rishabh763/text2sql-qlora) ·
+**Adapter:** [Rishabh763/text2sql-qwen2.5-coder-1.5b-spider-qlora](https://huggingface.co/Rishabh763/text2sql-qwen2.5-coder-1.5b-spider-qlora) ·
+**GGUF:** [Rishabh763/text2sql-qwen2.5-coder-1.5b-spider-gguf](https://huggingface.co/Rishabh763/text2sql-qwen2.5-coder-1.5b-spider-gguf)
 
-> **Result placeholders.** No GPU run has been done yet. Every number marked `TBD` must come from
-> your own `metrics.json` / `test_suite.txt`. Nothing in this README is an estimated result.
+**Headline.** On Spider dev (1,034 questions, 20 databases unseen in training), QLoRA with 1.18% of
+the parameters trainable lifts execution accuracy from **63.1% to 70.3%** (test-suite 68.3%), and to
+**73.8%** with self-consistency over 5 samples (test-suite 72.0%).
 
 ## Problem
 
@@ -152,25 +154,55 @@ are in `notebooks/03_eval.ipynb`.
 
 ## Results
 
-_All values are placeholders until you run the notebooks._
-
-Execution accuracy (EX, %) on Spider dev:
+Qwen2.5-Coder-1.5B-Instruct in NF4 4-bit, greedy decoding, Spider dev. Execution accuracy (EX, %):
 
 | System | Easy (248) | Medium (446) | Hard (174) | Extra (166) | All (1034) | Test-suite |
 |---|---:|---:|---:|---:|---:|---:|
-| Zero-shot | TBD | TBD | TBD | TBD | TBD | TBD |
-| Few-shot (k=3) | TBD | TBD | TBD | TBD | TBD | TBD |
-| QLoRA (r=16) | TBD | TBD | TBD | TBD | TBD | TBD |
-| + self-correction | TBD | TBD | TBD | TBD | TBD | TBD |
-| + self-consistency @5 | TBD | TBD | TBD | TBD | TBD | TBD |
+| Zero-shot | 84.27 | 62.11 | 52.87 | 44.58 | 63.06 | not run |
+| Few-shot (k=3) | 82.26 | 59.64 | 58.05 | 34.94 | 60.83 | not run |
+| **QLoRA (r=16)** | 84.68 | 70.18 | 64.37 | 55.42 | **70.31** | 68.3 |
+| + self-correction | 85.08 | 70.63 | 64.37 | 55.42 | 70.60 | 68.6 |
+| + self-consistency @5 | **85.89** | **74.22** | **70.11** | **58.43** | **73.79** | **72.0** |
+
+What the numbers say:
+
+* **Fine-tuning helps most where it is hardest.** +0.4 points on easy, +8.1 on medium, +11.5 on
+  hard and +10.8 on extra hard. The base model already handles single-table questions.
+* **Few-shot hurts this model.** Three examples cost 2.2 points overall and 9.6 on extra hard. A likely
+  cause is that the example schemas crowd the prompt and the small model follows their structure.
+* **Runtime errors fall from 154 to 82** with the adapter, and 79 of the 82 that remain are
+  `no such column`: the model invents a column name that is close to a real one.
+* **Self-correction barely moves EX** (+0.3). It retried all 82 queries that failed to run and fixed 3; 74
+  still failed to run after seeing the error message.
+* **Self-consistency is the strongest add-on** (+3.5 EX, +3.7 test-suite) but generation takes
+  5.2x longer (3,627 s vs 695 s on a T4), so the demo uses greedy decoding with self-correction.
+* **Test-suite accuracy is 1.8 to 2 points below EX.** That is the share of queries that return the
+  right rows on the dev database by luck and fail on the distilled test-suite databases.
 
 | Rank | Trainable parameters | Val loss | EX |
 |---:|---:|---:|---:|
-| 8 | 9,232,384 (0.59%) | TBD | TBD |
-| 16 | 18,464,768 (1.18%) | TBD | TBD |
-| 64 | 73,859,072 (4.57%) | TBD | TBD |
+| 8 | 9,232,384 (0.59%) | not run | not run |
+| 16 | 18,464,768 (1.18%) | see training log | 70.31 |
+| 64 | 73,859,072 (4.57%) | not run | not run |
 
-Parameter counts are exact, not placeholders: `tests/test_train.py` checks them against PEFT.
+Parameter counts are exact: `tests/test_train.py` checks them against PEFT. The r=8 and r=64 runs
+need a GPU and have not been done yet; see [Rank ablation on Kaggle](#rank-ablation-on-kaggle).
+
+### Rank ablation on Kaggle
+
+Each rank is one training run plus one greedy eval. In a
+Kaggle notebook with **GPU T4 x2** and Internet on, after the setup cells of `02_train.ipynb`:
+
+```bash
+python -m text2sql.train.sft --rank 8  --set train.output_dir=outputs/train_r8
+python -m text2sql.eval.run_eval --mode finetuned --adapter outputs/train_r8/adapter
+python -m text2sql.train.sft --rank 64 --set train.output_dir=outputs/train_r64
+python -m text2sql.eval.run_eval --mode finetuned --adapter outputs/train_r64/adapter
+```
+
+Take the val loss from the last evaluation line of each training log and EX from each run's
+`metrics.json`. Kaggle sessions stop after 12 hours, so run the two ranks in separate versions if
+needed.
 
 ## LoRA and QLoRA in one page
 
@@ -211,9 +243,26 @@ several tags; the first in this order is *primary*: `execution_error`, `wrong_ta
 The tags describe how a prediction differs from gold, so a differently written query that fails for
 another reason may be mislabeled. `errors.csv` has an empty `review` column for manual checking.
 
-| Category | Zero-shot | QLoRA |
-|---|---:|---:|
-| _fill from `error_summary.md`_ | TBD | TBD |
+Primary category of each failure, from `error_summary.md`:
+
+| Category | QLoRA | + self-correction | + self-consistency @5 |
+|---|---:|---:|---:|
+| execution_error | 82 | 74 | 23 |
+| wrong_table | 64 | 67 | 76 |
+| join_error | 44 | 45 | 44 |
+| wrong_column | 25 | 26 | 29 |
+| order_limit_distinct | 15 | 15 | 16 |
+| aggregation_error | 14 | 14 | 16 |
+| value_literal_mismatch | 14 | 14 | 15 |
+| missing / extra group_by | 8 | 8 | 6 |
+| nesting | 0 | 0 | 2 |
+| other | 41 | 41 | 44 |
+| **total failures** | **307** | **304** | **271** |
+
+Schema linking is the main remaining problem: execution errors (almost all invented columns), wrong
+tables and joins make up 62% of QLoRA's failures. Self-consistency removes most execution errors
+because a query that crashes rarely wins the vote, but some of those questions then surface as
+wrong-table answers instead. The zero-shot baseline had 154 runtime errors.
 
 ## Serving
 
@@ -240,16 +289,22 @@ in front of the API before exposing it to heavy traffic.
 
 ### Deploy the demo to Hugging Face Spaces
 
+Free Hugging Face accounts can only host **static** Spaces (Gradio and Docker Spaces on CPU now
+need PRO), so the public demo runs entirely in the visitor's browser: `app/static/` loads the
+Q4_K_M GGUF with [wllama](https://github.com/ngxson/wllama) (llama.cpp in WebAssembly, WebGPU when
+available) and runs SQLite with [sql.js](https://github.com/sql-js/sql.js). The prompt and schema
+text are a port of `prompt.py` and `schema.py` and produce identical schema text on 31 Spider and
+Chinook databases. Generated SQL must be one SELECT, the database is opened with
+`PRAGMA query_only = ON`, results are capped at 500 rows and queries stop after 5 seconds. Visitors
+download the model once (986 MB, cached by the browser).
+
 ```bash
-pip install huggingface-hub==1.33.0
-export HF_TOKEN=...        # write token
-python scripts/deploy_space.py --push --space text2sql-qlora \
-    --model-repo <user>/text2sql-qwen2.5-coder-1.5b-spider-gguf \
-    --model-file text2sql-qwen2.5-coder-1.5b-Q4_K_M.gguf
+hf auth login                                  # write token
+python scripts/deploy_static_space.py --push   # builds build/static_space and uploads it
 ```
 
-The Space uses free CPU hardware. If the GGUF repository is private, also add `HF_TOKEN` (read) as a
-Space secret.
+The GGUF repository must be public for the browser to download it. With HF PRO, the Gradio app
+also deploys as before with `scripts/deploy_space.py`.
 
 ## Model card summary
 
@@ -257,7 +312,8 @@ Space secret.
 * **Training data:** Spider train_spider + train_others (CC BY-SA 4.0), 8,230 examples, 2 epochs.
 * **Intended use:** read-only questions over small to medium SQLite schemas, with a person checking
   the SQL. **Not for:** unattended decisions, writing data, other SQL dialects.
-* **Metrics:** TBD (see Results).
+* **Metrics:** Spider dev EX 70.3% (test-suite 68.3%) greedy, 73.8% (72.0%) with self-consistency
+  @5; zero-shot base 63.1%. Tested in 4-bit on GPU, not as the CPU GGUF.
 
 ## Limitations
 

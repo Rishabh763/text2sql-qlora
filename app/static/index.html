@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text-to-SQL QLoRA</title>
+<meta name="description" content="Ask questions in English about a SQLite database or CSV files. A QLoRA fine-tuned Qwen2.5-Coder-1.5B runs entirely in your browser.">
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1b; --muted: #66665f; --border: #dcdcd6;
+    --accent: #1f5fbf; --accent-text: #ffffff; --code: #f0f0ec; --danger: #b3261e; --ok: #1e7a3c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #151515; --panel: #1e1e1e; --text: #ececea; --muted: #a3a39c; --border: #34342f;
+      --accent: #6ea2f0; --accent-text: #0e1a2e; --code: #262624; --danger: #f08a83; --ok: #74c98f;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #151515; --panel: #1e1e1e; --text: #ececea; --muted: #a3a39c; --border: #34342f;
+    --accent: #6ea2f0; --accent-text: #0e1a2e; --code: #262624; --danger: #f08a83; --ok: #74c98f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 20px; }
+  a { color: var(--accent); }
+  section { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+            padding: 16px; margin-bottom: 16px; }
+  h2 { font-size: 1rem; margin: 0 0 10px; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--border); padding: 8px 14px;
+           background: var(--panel); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  textarea { width: 100%; font: inherit; padding: 10px; border-radius: 8px; resize: vertical;
+             border: 1px solid var(--border); background: var(--bg); color: var(--text); min-height: 64px; }
+  .examples button { font-size: .85rem; padding: 4px 10px; }
+  progress { width: 100%; height: 10px; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .error { color: var(--danger); white-space: pre-wrap; }
+  .ok { color: var(--ok); }
+  pre { background: var(--code); padding: 10px; border-radius: 8px; overflow-x: auto; margin: 0;
+        font: 13px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; }
+  details pre { max-height: 320px; overflow: auto; }
+  .table-wrap { overflow-x: auto; max-height: 420px; overflow-y: auto; border: 1px solid var(--border);
+                border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--panel); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=file] { max-width: 100%; }
+  footer { color: var(--muted); font-size: .85rem; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Text-to-SQL with QLoRA</h1>
+  <p class="lead">Ask a question in English about a database. Qwen2.5-Coder-1.5B, fine-tuned with QLoRA on
+    Spider (70.3% execution accuracy on unseen databases), runs entirely in your browser. Nothing you
+    upload leaves your computer.</p>
+
+  <section id="model-section">
+    <h2>1. Load the model</h2>
+    <p class="muted">One-time download of about 990 MB, cached by your browser for later visits. Works best
+      in a recent Chrome or Edge on a laptop or desktop.</p>
+    <div class="row"><button id="load-btn" class="primary">Load model</button>
+      <span id="model-status" class="muted"></span></div>
+    <progress id="model-progress" value="0" max="100" hidden></progress>
+  </section>
+
+  <section>
+    <h2>2. Pick a database</h2>
+    <div class="row">
+      <button id="sample-btn">Use sample: Chinook music store</button>
+      <span class="muted">or upload one SQLite file, or one or more CSVs (50 MB total):</span>
+      <input id="file-input" type="file" multiple accept=".sqlite,.sqlite3,.db,.csv">
+    </div>
+    <p id="db-status" class="muted"></p>
+    <details><summary>Schema the model sees</summary><pre id="schema"></pre></details>
+  </section>
+
+  <section>
+    <h2>3. Ask</h2>
+    <textarea id="question" placeholder="How many tracks are there in each genre?" maxlength="1000"></textarea>
+    <div class="row examples" id="examples" style="margin:8px 0"></div>
+    <div class="row"><button id="ask-btn" class="primary" disabled>Generate SQL and run</button>
+      <span id="ask-status" class="muted"></span></div>
+  </section>
+
+  <section id="result-section" hidden>
+    <h2>Result</h2>
+    <pre id="sql"></pre>
+    <p id="result-meta" class="muted"></p>
+    <p id="result-error" class="error" hidden></p>
+    <div class="table-wrap" id="table-wrap"></div>
+  </section>
+
+  <footer>
+    Only one read-only SELECT is run, capped at 500 rows and 5 seconds. The model can be wrong, so
+    check the SQL before relying on an answer.
+    Model: <a href="https://huggingface.co/Rishabh763/text2sql-qwen2.5-coder-1.5b-spider-gguf">GGUF</a> ·
+    <a href="https://huggingface.co/Rishabh763/text2sql-qwen2.5-coder-1.5b-spider-qlora">LoRA adapter</a> ·
+    Sample data: <a href="https://github.com/lerocha/chinook-database">Chinook</a> (MIT).
+  </footer>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
