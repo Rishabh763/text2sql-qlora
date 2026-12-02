@@ -4,7 +4,7 @@ Dec 1, 2026 · Markdown copy of the [shared doc](https://claude.ai/artifact/HNiH
 
 ## 1. The pitch
 
-**Fine-tuned numbers are in (Dec 2, 2026).** Zero-shot, few-shot, QLoRA, self-correction and self-consistency are all filled from `metrics.json` and `test_suite.txt`; McNemar tests, confidence intervals and demo latency are computed. Values still marked **\[TBD\]** wait on GPU runs in `notebooks/04_rank_ablation.ipynb` (rank ablation, baseline test-suite, zero-shot McNemar and error breakdown) or on the training summary from `02_train` (training time, best epoch, val loss). The 32-example zero-shot smoke test (68.75%) is a pipeline check, not a result: never quote it.
+**Fine-tuned numbers are in (Dec 2, 2026).** Zero-shot, few-shot, QLoRA, self-correction and self-consistency are all filled from `metrics.json` and `test_suite.txt`; McNemar tests, confidence intervals and demo latency are computed. Values still marked **\[TBD\]** wait on GPU runs in `notebooks/04_rank_ablation.ipynb` (rank ablation, baseline test-suite, zero-shot McNemar and error breakdown) (training facts are now filled from `train_summary.json`). The 32-example zero-shot smoke test (68.75%) is a pipeline check, not a result: never quote it.
 
 **30-second version.** I fine-tuned a small code model, Qwen2.5-Coder-1.5B-Instruct, to turn English questions into SQLite queries, using 4-bit QLoRA on a free T4. I trained on Spider and tested on Spider dev, whose databases never appear in training. I scored it by running the SQL and comparing result rows, not strings. Zero-shot scores **63.06%** execution accuracy, the fine-tuned adapter **70.31%** (73.79% with 5-sample self-consistency, 72.0% on the stricter test-suite metric), while training only 1.18% of the parameters. Three-shot prompting does not help: 60.83%. I then served it on CPU as a 4-bit GGUF behind a five-layer SQL safety guard, as a FastAPI service, plus a free public demo that runs the same GGUF entirely in the browser (llama.cpp compiled to WebAssembly) where you upload your own SQLite file or CSVs.
 
@@ -235,7 +235,7 @@ Model output is treated as untrusted code: five independent layers each stop a d
 
 ## 8. Results
 
-**Main runs are in.** EX comes from `metrics.json`, test-suite from `test_suite.txt`. Still \[TBD\]: baseline test-suite and rank ablation (both in `notebooks/04_rank_ablation.ipynb`) and the `train_summary.json` facts from `02_train`. The 32-example zero-shot smoke test gave 68.75%, but 32 questions is not a sample of Spider dev: the limit flag takes the first 32 dev rows, which likely all come from one easy database, and the 95% confidence interval is roughly ±16 points. Do not quote it.
+**Main runs are in.** EX comes from `metrics.json`, test-suite from `test_suite.txt`. Still \[TBD\]: baseline test-suite and rank ablation (both in `notebooks/04_rank_ablation.ipynb`). The 32-example zero-shot smoke test gave 68.75%, but 32 questions is not a sample of Spider dev: the limit flag takes the first 32 dev rows, which likely all come from one easy database, and the 95% confidence interval is roughly ±16 points. Do not quote it.
 
 Model used for these runs: **Qwen2.5-Coder-1.5B-Instruct, NF4 4-bit, full Spider dev (n = 1,034)**
 
@@ -260,10 +260,10 @@ Model used for these runs: **Qwen2.5-Coder-1.5B-Instruct, NF4 4-bit, full Spider
 | Rank | Trainable parameters | Best val loss | EX |
 | --- | --- | --- | --- |
 | 8 | 9,232,384 (0.59%) | \[TBD\] | \[TBD\] |
-| 16 | 18,464,768 (1.18%) | \[TBD: `train_summary.json`\] | 70.31 |
+| 16 | 18,464,768 (1.18%) | 0.2194 (epoch 1) | 70.31 |
 | 64 | 73,859,072 (4.57%) | \[TBD\] | \[TBD\] |
 
-**Training facts:** training time on T4 \[TBD\] min, best epoch \[TBD\] of 2, best val loss \[TBD\]. Execution errors (syntax / runtime / timeout): zero-shot 0 / 154 / 0 \[timeouts to confirm\], few-shot 2 / 167, fine-tuned 0 / 82 / 0, + self-correction 0 / 74 / 0 (retried 82, fixed 3), + SC@5 0 / 23 / 0.
+**Training facts:** 8,230 train / 429 val examples (none dropped), 1,030 optimizer steps at an effective batch of 16, 145 min on one T4. Val loss 0.2194 after epoch 1 and 0.2674 after epoch 2, while train loss kept falling (0.081 around the end of epoch 1, 0.031 at the end): the second epoch overfits. `load_best_model_at_end` keeps the epoch-1 weights, so the published adapter and every fine-tuned number above are from epoch 1 (step 515). Mean train loss over both epochs 0.087. Execution errors (syntax / runtime / timeout): zero-shot 0 / 154 / 0 \[timeouts to confirm\], few-shot 2 / 167, fine-tuned 0 / 82 / 0, + self-correction 0 / 74 / 0 (retried 82, fixed 3), + SC@5 0 / 23 / 0.
 
 **Error taxonomy, primary tag counts (from `error_summary.md`; zero-shot breakdown \[TBD\]):**
 
@@ -364,7 +364,7 @@ Answers are written to be said aloud in 30 to 60 seconds. Where a number is stil
 
 **Q23. Hyperparameters?** 2 epochs, effective batch 16 (4 × 4 accumulation), lr 2e-4 with cosine schedule and 3% warmup, weight decay 0.01, AdamW 8-bit, fp16 on T4, max sequence 2,048, best epoch by validation loss. 2e-4 is the standard LoRA learning rate, about 10× higher than full fine-tuning, because only a small adapter moves.
 
-**Q24. How long did training take?** \[TBD\] minutes on a Kaggle T4.
+**Q24. How long did training take?** 145 minutes on one Kaggle T4 for 2 epochs (1,030 steps). Validation loss was best after epoch 1 (0.219) and rose to 0.267 after epoch 2, so the trainer kept the epoch-1 checkpoint; a 1-epoch run would take about half the time, but its learning-rate schedule would decay sooner, so it is not guaranteed to match; that is a cheap follow-up experiment.
 
 **Q25. Was any data dropped for length?** No. With the Qwen tokenizer and the 1,400-token schema budget, every example fits in 2,048 tokens. Training still counts and reports drops, and drops rather than truncates, because truncation would teach the model something false.
 

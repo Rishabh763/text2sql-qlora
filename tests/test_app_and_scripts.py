@@ -112,7 +112,7 @@ def test_export_converter_file_filter():
     assert len(export.LLAMA_CPP_COMMIT) == 40
 
 
-@pytest.mark.parametrize("name", ["01_baseline", "02_train", "03_eval"])
+@pytest.mark.parametrize("name", ["01_baseline", "02_train", "03_eval", "04_rank_ablation"])
 def test_notebooks_are_valid_and_unexecuted(name):
     nb = json.loads((ROOT / "notebooks" / f"{name}.ipynb").read_text("utf-8"))
     assert nb["nbformat"] == 4
@@ -136,6 +136,7 @@ def test_notebook_cli_flags_exist():
     for path in sorted((ROOT / "notebooks").glob("*.ipynb")):
         for cell in json.loads(path.read_text("utf-8"))["cells"]:
             for line in "".join(cell["source"]).splitlines():
+                line = line.strip().replace("{RANK}", "8")  # the one int notebook variable
                 for module, parse in parsers.items():
                     if line.startswith("!") and f"-m {module}" in line:
                         parse(shlex.split(line.split(f"-m {module}", 1)[1].replace("$", "")))

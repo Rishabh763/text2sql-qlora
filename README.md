@@ -191,8 +191,12 @@ What the numbers say:
 | Rank | Trainable parameters | Val loss | EX |
 |---:|---:|---:|---:|
 | 8 | 9,232,384 (0.59%) | not run | not run |
-| 16 | 18,464,768 (1.18%) | in `train_summary.json` | 70.31 |
+| 16 | 18,464,768 (1.18%) | 0.2194 | 70.31 |
 | 64 | 73,859,072 (4.57%) | not run | not run |
+
+Training took 145 min on one T4 (2 epochs, 1,030 steps). Val loss was best after epoch 1 (0.2194)
+and rose after epoch 2 (0.2674) while train loss kept falling, so the second epoch overfits;
+`load_best_model_at_end` keeps epoch 1, which is the published adapter.
 
 Parameter counts are exact: `tests/test_train.py` checks them against PEFT. The r=8 and r=64 runs
 need a GPU and have not been done yet; see [Rank ablation on Kaggle](#rank-ablation-on-kaggle).
