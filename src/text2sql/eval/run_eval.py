@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from text2sql.data.prompt import FewShotSelector, Message, Shot, build_messages
-from text2sql.data.schema import serialize_schema
+from text2sql.data.schema import schema_hint, serialize_schema
 from text2sql.data.spider import SpiderExample, group_split, load_spider
 from text2sql.eval.compare import execution_match
 from text2sql.eval.error_taxonomy import write_report
@@ -46,6 +46,7 @@ class Technique:
 
     self_correct: bool = False
     self_consistency: int = 0
+    schema_hint: bool = False  # list real tables/columns when retrying after "no such ..."
 
 
 def build_prompts(
@@ -110,7 +111,8 @@ def predict(
             result = executor.run(ex.db_path, final[i], timeout=timeout)
             if not result.ok:
                 pending.append(i)
-                failures.append(Correction(prompts[i], final[i], result.error or "error"))
+                hint = schema_hint(ex.db_path) if technique.schema_hint else ""
+                failures.append(Correction(prompts[i], final[i], result.error or "error", hint))
         logger.info("self-correction: retrying %d failed queries", len(pending))
         for i, sql in zip(pending, self_correct(generator, failures, limit), strict=True):
             final[i], corrected[i] = sql, True
@@ -244,7 +246,7 @@ def run_name(mode: str, technique: Technique, tag: str | None, k: int) -> str:
     if technique.self_consistency:
         parts.append(f"sc{technique.self_consistency}")
     if technique.self_correct:
-        parts.append("correct")
+        parts.append("correct-hint" if technique.schema_hint else "correct")
     if tag:
         parts.append(tag)
     return "+".join(parts)
@@ -262,6 +264,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--gguf", help="GGUF file (llamacpp backend)")
     parser.add_argument("--k", type=int, help="few-shot examples (default from config)")
     parser.add_argument("--self-correct", action="store_true")
+    parser.add_argument(
+        "--schema-hint",
+        action="store_true",
+        help="with --self-correct: list real tables/columns after a 'no such' error",
+    )
     parser.add_argument("--self-consistency", type=int, default=0, metavar="N")
     parser.add_argument("--limit", type=int, help="first N examples only (smoke tests)")
     parser.add_argument("--tag", help="suffix for the run directory")
@@ -273,6 +280,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--mode finetuned needs --adapter (or --backend llamacpp with --gguf)")
     if args.mode != "finetuned" and args.adapter:
         parser.error("--adapter is only valid with --mode finetuned")
+    if args.schema_hint and not args.self_correct:
+        parser.error("--schema-hint needs --self-correct")
     if args.self_consistency < 0:
         parser.error("--self-consistency must be >= 0")
     return args
@@ -306,7 +315,7 @@ def main(argv: list[str] | None = None) -> None:
         )
         tokenizer = generator.tokenizer
 
-    technique = Technique(args.self_correct, args.self_consistency)
+    technique = Technique(args.self_correct, args.self_consistency, args.schema_hint)
     name = run_name(args.mode, technique, args.tag, data["few_shot_k"])
     metrics = evaluate(
         generator,

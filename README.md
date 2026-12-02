@@ -123,6 +123,7 @@ python -m text2sql.eval.run_eval --mode zero-shot
 python -m text2sql.eval.run_eval --mode few-shot --k 3
 python -m text2sql.eval.run_eval --mode finetuned --adapter outputs/train/adapter
 python -m text2sql.eval.run_eval --mode finetuned --adapter outputs/train/adapter --self-correct
+python -m text2sql.eval.run_eval --mode finetuned --adapter outputs/train/adapter --self-correct --schema-hint
 python -m text2sql.eval.run_eval --mode finetuned --adapter outputs/train/adapter --self-consistency 5
 python -m text2sql.eval.run_eval --mode zero-shot --backend llamacpp --gguf model.gguf --limit 20
 ```
@@ -172,17 +173,25 @@ What the numbers say:
   cause is that the example schemas crowd the prompt and the small model follows their structure.
 * **Runtime errors fall from 154 to 82** with the adapter, and 79 of the 82 that remain are
   `no such column`: the model invents a column name that is close to a real one.
-* **Self-correction barely moves EX** (+0.3). It retried all 82 queries that failed to run and fixed 3; 74
-  still failed to run after seeing the error message.
+* **Self-correction barely moves EX** (+0.3). It retried all 82 queries that failed to run and fixed
+  3; 74 still failed to run after seeing the error message. Listing the real tables and columns
+  in the retry (`--schema-hint`) does not help either: on the 82 dev queries that failed to run,
+  retried once with the CPU GGUF, 4 became correct with the plain error message and 4 with the list
+  (`scripts/hint_retry_check.py`). The model tends to repeat its invented name or join.
 * **Self-consistency is the strongest add-on** (+3.5 EX, +3.7 test-suite) but generation takes
   5.2x longer (3,627 s vs 695 s on a T4), so the demo uses greedy decoding with self-correction.
 * **Test-suite accuracy is 1.8 to 2 points below EX.** That is the share of queries that return the
   right rows on the dev database by luck and fail on the distilled test-suite databases.
+* **Significance.** Paired exact McNemar tests on the 1,034 questions: self-consistency @5 beats
+  greedy QLoRA (58 questions only it gets right, 22 only greedy, p = 7e-5); self-correction does
+  not (3 vs 0, p = 0.25). A bootstrap 95% interval for greedy QLoRA EX is 67.5 to 73.0. The
+  zero-shot comparison needs the zero-shot `predictions.jsonl`, produced by
+  `notebooks/04_rank_ablation.ipynb`.
 
 | Rank | Trainable parameters | Val loss | EX |
 |---:|---:|---:|---:|
 | 8 | 9,232,384 (0.59%) | not run | not run |
-| 16 | 18,464,768 (1.18%) | see training log | 70.31 |
+| 16 | 18,464,768 (1.18%) | in `train_summary.json` | 70.31 |
 | 64 | 73,859,072 (4.57%) | not run | not run |
 
 Parameter counts are exact: `tests/test_train.py` checks them against PEFT. The r=8 and r=64 runs
@@ -190,8 +199,10 @@ need a GPU and have not been done yet; see [Rank ablation on Kaggle](#rank-ablat
 
 ### Rank ablation on Kaggle
 
-Each rank is one training run plus one greedy eval. In a
-Kaggle notebook with **GPU T4 x2** and Internet on, after the setup cells of `02_train.ipynb`:
+`notebooks/04_rank_ablation.ipynb` trains and evaluates one rank per run (set `RANK = 8`, save a
+version, then `RANK = 64`), with **GPU T4 x2** and Internet on. It can also re-run the zero-shot
+and few-shot baselines (for McNemar, their error breakdown and test-suite accuracy) and compare
+self-correction with and without the schema hint on the r=16 adapter. By hand:
 
 ```bash
 python -m text2sql.train.sft --rank 8  --set train.output_dir=outputs/train_r8
@@ -200,8 +211,7 @@ python -m text2sql.train.sft --rank 64 --set train.output_dir=outputs/train_r64
 python -m text2sql.eval.run_eval --mode finetuned --adapter outputs/train_r64/adapter
 ```
 
-Take the val loss from the last evaluation line of each training log and EX from each run's
-`metrics.json`. Kaggle sessions stop after 12 hours, so run the two ranks in separate versions if
+Take the best val loss from each `train_summary.json` and EX from each run's `metrics.json`. Kaggle sessions stop after 12 hours, so run the two ranks in separate versions if
 needed.
 
 ## LoRA and QLoRA in one page

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from text2sql.data.prompt import build_messages
-from text2sql.data.schema import serialize_schema
+from text2sql.data.schema import schema_hint, serialize_schema
 from text2sql.eval.execute import ExecutorPool
 from text2sql.infer.generate import Generator, LlamaCppGenerator
 from text2sql.infer.self_correct import Correction, self_correct
@@ -112,7 +112,8 @@ class QueryService:
             if first.kind != "sql":
                 raise
             logger.info("retrying after SQL error: %s", first)
-            sql = self_correct(self._generator, [Correction(messages, sql, str(first))])[0]
+            hint = schema_hint(db_path)
+            sql = self_correct(self._generator, [Correction(messages, sql, str(first), hint)])[0]
             corrected = True
             safe, columns, rows = self._attempt(db_path, sql)
         return QueryAnswer(

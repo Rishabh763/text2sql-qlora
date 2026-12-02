@@ -146,6 +146,26 @@ def serialize_schema(
     return text
 
 
+def schema_hint(db_path: str | Path) -> str:
+    """One line per table, ``name(col1, col2, ...)``, for "no such table/column" retries."""
+    con = connect_readonly(db_path)
+    try:
+        names = [
+            row[0]
+            for row in con.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' "
+                "AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY rowid"
+            )
+        ]
+        lines = []
+        for name in names:
+            cols = [r[1] for r in con.execute(f"PRAGMA table_info({quote_identifier(name)})")]
+            lines.append(f"{name}({', '.join(cols)})")
+    finally:
+        con.close()
+    return "\n".join(lines)
+
+
 def clear_cache() -> None:
     """Empty the per-database schema cache."""
     _CACHE.clear()

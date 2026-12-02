@@ -206,6 +206,9 @@ def test_cli_validation_and_run_name():
     tech = Technique(args.self_correct, args.self_consistency)
     assert run_name(args.mode, tech, None, 3) == "finetuned+sc5"
     assert run_name("few-shot", Technique(True), "t", 3) == "few-shot-3+correct+t"
+    assert run_name("finetuned", Technique(True, 0, True), None, 3) == "finetuned+correct-hint"
+    with pytest.raises(SystemExit):
+        parse_args(["--mode", "finetuned", "--adapter", "x", "--schema-hint"])
 
 
 def test_overrides_reject_typos(cfg):
@@ -215,3 +218,29 @@ def test_overrides_reject_typos(cfg):
         apply_overrides(cfg, ["model.load_4bit=true"])
     with pytest.raises(ValueError):
         apply_overrides(cfg, ["seed"])
+
+
+def test_correction_prompt_lists_schema_only_for_unknown_names():
+    base = [{"role": "user", "content": "u"}]
+    hint = "employees(id, name, department, salary)"
+    unknown = correction_messages(
+        base, "SELECT x FROM departments", "no such table: departments", hint
+    )
+    assert hint in unknown[-1]["content"]
+    other = correction_messages(base, "SELECT x", 'near "FROM": syntax error', hint)
+    assert hint not in other[-1]["content"]
+    assert hint not in correction_messages(base, "SELECT x", "no such column: x")[-1]["content"]
+
+
+def test_schema_hint_lists_tables_and_columns(tmp_path):
+    import sqlite3
+
+    from text2sql.data.schema import schema_hint
+
+    db = tmp_path / "h.sqlite"
+    con = sqlite3.connect(db)
+    con.execute('CREATE TABLE employees (id INTEGER, "first name" TEXT, salary REAL)')
+    con.execute("CREATE TABLE dept (id INTEGER, name TEXT)")
+    con.commit()
+    con.close()
+    assert schema_hint(db) == "employees(id, first name, salary)\ndept(id, name)"

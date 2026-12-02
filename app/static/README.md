@@ -11,6 +11,7 @@ short_description: Ask questions about a SQLite database or CSVs, in-browser
 custom_headers:
   cross-origin-embedder-policy: credentialless
   cross-origin-opener-policy: same-origin
+  cross-origin-resource-policy: cross-origin
 ---
 
 # Text-to-SQL QLoRA demo (runs in your browser)

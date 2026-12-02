@@ -22,11 +22,12 @@ const QUERY_TIMEOUT_MS = 5000;
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const MAX_QUESTION_CHARS = 1000;
 const MAX_ERROR_CHARS = 500;
+const MAX_HINT_CHARS = 4000;
 const SAMPLE_EXAMPLES = [
-  "How many tracks are there in each genre?",
   "Which 5 customers spent the most in total?",
-  "List the albums by AC/DC.",
-  "What is the average track length in minutes per media type?",
+  "Which artist has the most albums?",
+  "How many customers are there in each country?",
+  "What are the 10 longest tracks?",
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -387,7 +388,6 @@ function csvToTable(fileName, text, tableName) {
 
 let wllama = null;
 let busy = false;
-
 function chatMessages(schema, question) {
   return [
     { role: "system", content: SYSTEM_PROMPT },
@@ -416,6 +416,9 @@ async function loadModel() {
     }
   };
   try {
+    // WebGPU when the browser has it (about 10x faster than WebAssembly on CPU here), else CPU.
+    // Different backends round differently, so greedy decoding can produce a different query
+    // for the same question on different devices.
     wllama = new Wllama({ default: WLLAMA_WASM });
     try {
       await wllama.loadModelFromUrl(MODEL_URL, { n_ctx: 4096, progressCallback });
@@ -427,7 +430,8 @@ async function loadModel() {
       await wllama.loadModelFromUrl(MODEL_URL, { n_ctx: 4096, n_gpu_layers: 0, progressCallback });
     }
     bar.hidden = true;
-    const mode = wllama.isMultithread() ? `${wllama.getNumThreads()} threads` : "1 thread";
+    const threads = wllama.isMultithread() ? `${wllama.getNumThreads()} threads` : "1 thread";
+    const mode = wllama.isSupportWebGPU() ? `WebGPU, ${threads}` : `CPU only, ${threads}, slow`;
     status.innerHTML = `<span class="ok">Model ready</span> (${mode})`;
     updateAskButton();
   } catch (err) {
@@ -447,6 +451,7 @@ async function loadModel() {
 
 const runner = new SqlRunner();
 let schemaText = null;
+let schemaHint = ""; // "table(col, ...)" per line, for retries after "no such table/column"
 
 async function useDatabase(bytes, label) {
   const status = $("db-status");
@@ -461,6 +466,7 @@ async function useDatabase(bytes, label) {
     throw new Error("this database schema is too large for the model");
   }
   schemaText = schema;
+  schemaHint = tables.map((t) => `${t.name}(${t.columns.join(", ")})`).join("\n");
   $("schema").textContent = serializeSchema(tables, 4000);
   status.textContent = `${label}: ${tables.length} table(s).`;
   updateAskButton();
@@ -534,6 +540,15 @@ function updateAskButton() {
   if (!busy) $("ask-status").textContent = hint;
 }
 
+// Mirrors correction_messages() in src/text2sql/infer/self_correct.py.
+function correctionText(error) {
+  const names = /no such (table|column)/i.test(error) && schemaHint
+    ? `The database has only these tables and columns:\n${schemaHint.slice(0, MAX_HINT_CHARS)}\n`
+    : "";
+  return `The query failed with this SQLite error:\n${error.slice(0, MAX_ERROR_CHARS)}\n` +
+    names + "Output exactly one corrected SQLite query and nothing else.";
+}
+
 async function attempt(sql) {
   const safe = guardSql(sql);
   const res = await runner.query(safe);
@@ -567,8 +582,7 @@ async function ask() {
       const retry = [
         ...messages,
         { role: "assistant", content: withSemicolon(sql) },
-        { role: "user", content: `The query failed with this SQLite error:\n${String(first.message).slice(0, MAX_ERROR_CHARS)}\n` +
-            "Output exactly one corrected SQLite query and nothing else." },
+        { role: "user", content: correctionText(String(first.message)) },
       ];
       sql = cleanSql(await generate(retry));
       corrected = true;
@@ -633,4 +647,4 @@ updateAskButton();
 useSample();
 
 // Test hooks (used by the local check script; harmless in production).
-window.__t2s = { cleanSql, guardSql, serializeSchema, readTables, runner, csvToTable, uniqueNames };
+window.__t2s = { correctionText, cleanSql, guardSql, serializeSchema, readTables, runner, csvToTable, uniqueNames };

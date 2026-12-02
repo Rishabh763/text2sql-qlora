@@ -4,9 +4,9 @@ Dec 1, 2026 · Markdown copy of the [shared doc](https://claude.ai/artifact/HNiH
 
 ## 1. The pitch
 
-**Numbers are not in yet.** Every value marked **\[TBD\]** must come from your own `metrics.json` or `test_suite.txt` once the Kaggle runs finish. The 32-example zero-shot smoke test (68.75%) is a pipeline check, not a result: never quote it.
+**Fine-tuned numbers are in (Dec 2, 2026).** Zero-shot, few-shot, QLoRA, self-correction and self-consistency are all filled from `metrics.json` and `test_suite.txt`; McNemar tests, confidence intervals and demo latency are computed. Values still marked **\[TBD\]** wait on GPU runs in `notebooks/04_rank_ablation.ipynb` (rank ablation, baseline test-suite, zero-shot McNemar and error breakdown) or on the training summary from `02_train` (training time, best epoch, val loss). The 32-example zero-shot smoke test (68.75%) is a pipeline check, not a result: never quote it.
 
-**30-second version.** I fine-tuned a small code model, Qwen2.5-Coder (0.5B and 1.5B Instruct), to turn English questions into SQLite queries, using 4-bit QLoRA on a free T4. I trained on Spider and tested on Spider dev, whose databases never appear in training. I scored it by running the SQL and comparing result rows, not strings. Zero-shot scores **\[TBD\]%** execution accuracy, the fine-tuned adapter **\[TBD\]%**, while training only about 1.2% of the parameters (1.75% on the 0.5B model). I then served it on CPU as a 4-bit GGUF behind a five-layer SQL safety guard, as a FastAPI service and a Gradio demo where you upload your own SQLite file or CSVs.
+**30-second version.** I fine-tuned a small code model, Qwen2.5-Coder-1.5B-Instruct, to turn English questions into SQLite queries, using 4-bit QLoRA on a free T4. I trained on Spider and tested on Spider dev, whose databases never appear in training. I scored it by running the SQL and comparing result rows, not strings. Zero-shot scores **63.06%** execution accuracy, the fine-tuned adapter **70.31%** (73.79% with 5-sample self-consistency, 72.0% on the stricter test-suite metric), while training only 1.18% of the parameters. Three-shot prompting does not help: 60.83%. I then served it on CPU as a 4-bit GGUF behind a five-layer SQL safety guard, as a FastAPI service, plus a free public demo that runs the same GGUF entirely in the browser (llama.cpp compiled to WebAssembly) where you upload your own SQLite file or CSVs.
 
 **2-minute version, in four beats.**
 
@@ -15,13 +15,13 @@ Dec 1, 2026 · Markdown copy of the [shared doc](https://claude.ai/artifact/HNiH
 3. **Evaluation.** Execution accuracy on all 1,034 dev questions, broken down by the official Spider hardness levels, plus the official test-suite metric for final numbers. Baselines: zero-shot and 3-shot on the same 4-bit base, same greedy decoding, so differences come from training alone. An AST-based error taxonomy says *why* misses happen.
 4. **Engineering.** Every query runs in a separate process with a 5-second kill, read-only, under a SQLite authorizer. About 105 CPU tests run in CI, including a check that LoRA parameter counts match PEFT exactly and that the untrained adapter leaves logits bit-identical.
 
-**The headline line to memorize:** "Execution accuracy went from **\[A\]%** to **\[B\]%** on unseen databases, training **\[C\]%** of the parameters on a free GPU."
+**The headline line to memorize:** "Execution accuracy went from **63.06%** to **70.31%** on unseen databases, training **1.18%** of the parameters on a free GPU."
 
 | Placeholder | Meaning | Source file |
 | --- | --- | --- |
-| A | Zero-shot EX, all 1,034 dev | `outputs/eval/zero-shot/metrics.json` |
-| B | Fine-tuned EX, all 1,034 dev | `outputs/eval/finetuned/metrics.json` |
-| C | Trainable % | `train_summary.json` (1.18% for 1.5B, 1.75% for 0.5B at r=16) |
+| A | Zero-shot EX, all 1,034 dev: 63.06 (done) | `outputs/eval/zero-shot/metrics.json` |
+| B | Fine-tuned EX, all 1,034 dev: 70.31 (done; test-suite 68.3) | `outputs/eval/finetuned/metrics.json` |
+| C | Trainable %: 1.18 for the 1.5B run | `train_summary.json` (1.18% for 1.5B, 1.75% for 0.5B at r=16) |
 
 ## 2. Architecture and pipeline
 
@@ -233,33 +233,54 @@ Model output is treated as untrusted code: five independent layers each stop a d
 
 **Honest gaps** (say these before the interviewer does): no authentication, no rate limiting, and no cap on query memory. A reverse proxy belongs in front of the API before real traffic. Results are also JSON-safe: blobs become base64, non-finite floats become null, integers above 2⁵³ become strings for JavaScript clients.
 
-## 8. Results (placeholders until the Kaggle runs finish)
+## 8. Results
 
-**No real numbers exist yet.** Fill every \[TBD\] from `metrics.json` (EX), `test_suite.txt` (test-suite) and `train_summary.json` (loss, runtime). The 32-example zero-shot smoke test gave 68.75%, but 32 questions is not a sample of Spider dev: the limit flag takes the first 32 dev rows, which likely all come from one easy database, and the 95% confidence interval is roughly ±16 points. Do not quote it.
+**Main runs are in.** EX comes from `metrics.json`, test-suite from `test_suite.txt`. Still \[TBD\]: baseline test-suite and rank ablation (both in `notebooks/04_rank_ablation.ipynb`) and the `train_summary.json` facts from `02_train`. The 32-example zero-shot smoke test gave 68.75%, but 32 questions is not a sample of Spider dev: the limit flag takes the first 32 dev rows, which likely all come from one easy database, and the 95% confidence interval is roughly ±16 points. Do not quote it.
 
-Model used for these runs: **\[TBD: 0.5B or 1.5B\]**
+Model used for these runs: **Qwen2.5-Coder-1.5B-Instruct, NF4 4-bit, full Spider dev (n = 1,034)**
 
 **Execution accuracy on Spider dev (%):**
 
 | System | Easy (248) | Medium (446) | Hard (174) | Extra (166) | All (1,034) | Test-suite |
 | --- | --- | --- | --- | --- | --- | --- |
-| Zero-shot | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] |
-| Few-shot (k=3) | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] |
-| QLoRA (r=16) | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] |
-| + self-correction | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] |
-| + self-consistency @5 | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] | \[TBD\] |
+| Zero-shot | 84.27 | 62.11 | 52.87 | 44.58 | **63.06** | \[TBD\] |
+| Few-shot (k=3) | 82.26 | 59.64 | 58.05 | 34.94 | **60.83** | \[TBD\] |
+| QLoRA (r=16) | 84.68 | 70.18 | 64.37 | 55.42 | **70.31** | 68.3 |
+| + self-correction | 85.08 | 70.63 | 64.37 | 55.42 | **70.60** | 68.6 |
+| + self-consistency @5 | 85.89 | 74.22 | 70.11 | 58.43 | **73.79** | 72.0 |
+
+**Test-suite by hardness (easy / medium / hard / extra):** QLoRA 84.7 / 72.2 / 55.7 / 46.4; + self-correction 85.1 / 72.6 / 55.7 / 46.4; + SC@5 86.7 / 76.5 / 60.3 / 50.0. Test-suite is about 2 points below single-database EX overall, and the drop is concentrated in hard and extra (−8.7 and −9.0 for QLoRA), where lucky row matches are most common.
+
+**What fine-tuning changed.** +7.25 points overall (63.06 → 70.31). Almost nothing on easy (+0.41, already near ceiling); the gains are medium +8.07, hard +11.50, extra +10.84. Runtime errors fell from 154 to 82 (syntax 0, timeouts 0), and 79 of those 82 are still "no such column", typically selecting a column through the wrong join alias (e.g. `T2.song_name` from `singer_in_concert` instead of `singer`). Self-correction barely helps: it retried all 82 failing queries and fixed only 3 (+0.29), because a 1.5B model that confused the alias usually repeats it. Self-consistency @5 is the best system, +3.48 over greedy QLoRA and +10.73 over zero-shot, cutting runtime errors to 23 by voting on results, but generation took 3,627 s vs 695 s (5.2×).
+
+**What the baselines already show.** Few-shot is 2.2 points *worse* than zero-shot overall: it helps on hard (+5.2) but hurts on extra (−9.6), adds errors (167 runtime + 2 syntax vs 154 runtime + 0 syntax), and makes generation 3.5× slower because three extra schemas go into every prompt. Most errors are "no such column" from mixing up table aliases in joins (T1/T2), which is a schema-linking problem, exactly what fine-tuning should target. That makes a strong argument that in-context examples are not enough and weight updates are needed.
 
 **Rank ablation (1.5B; parameter counts are exact):**
 
 | Rank | Trainable parameters | Best val loss | EX |
 | --- | --- | --- | --- |
 | 8 | 9,232,384 (0.59%) | \[TBD\] | \[TBD\] |
-| 16 | 18,464,768 (1.18%) | \[TBD\] | \[TBD\] |
+| 16 | 18,464,768 (1.18%) | \[TBD: `train_summary.json`\] | 70.31 |
 | 64 | 73,859,072 (4.57%) | \[TBD\] | \[TBD\] |
 
-**Training facts to fill:** training time on T4 \[TBD\] min, best epoch \[TBD\] of 2, best val loss \[TBD\], execution errors (syntax / runtime / timeout) zero-shot \[TBD\] vs fine-tuned \[TBD\], self-correction retried \[TBD\] and fixed \[TBD\].
+**Training facts:** training time on T4 \[TBD\] min, best epoch \[TBD\] of 2, best val loss \[TBD\]. Execution errors (syntax / runtime / timeout): zero-shot 0 / 154 / 0 \[timeouts to confirm\], few-shot 2 / 167, fine-tuned 0 / 82 / 0, + self-correction 0 / 74 / 0 (retried 82, fixed 3), + SC@5 0 / 23 / 0.
 
-**Error taxonomy, primary tag counts:** zero-shot \[TBD\] vs QLoRA \[TBD\] for each category, from `error_summary.md`.
+**Error taxonomy, primary tag counts (from `error_summary.md`; zero-shot breakdown \[TBD\]):**
+
+| Category | QLoRA (307 failures) | + self-correction (304) | + SC@5 (271) |
+| --- | --- | --- | --- |
+| execution_error | 82 (26.7%) | 74 (24.3%) | 23 (8.5%) |
+| wrong_table | 64 (20.8%) | 67 (22.0%) | 76 (28.0%) |
+| join_error | 44 (14.3%) | 45 (14.8%) | 44 (16.2%) |
+| wrong_column | 25 (8.1%) | 26 (8.6%) | 29 (10.7%) |
+| order_limit_distinct | 15 (4.9%) | 15 (4.9%) | 16 (5.9%) |
+| aggregation_error | 14 (4.6%) | 14 (4.6%) | 16 (5.9%) |
+| value_literal_mismatch | 14 (4.6%) | 14 (4.6%) | 15 (5.5%) |
+| group_by (missing + extra) | 8 | 8 | 6 |
+| nesting | 0 | 0 | 2 |
+| other | 41 (13.4%) | 41 (13.5%) | 44 (16.2%) |
+
+Counting any tag rather than the primary one, wrong_column (180) and join_error (142) are the most common features of failed QLoRA queries: the remaining problem is still schema linking.
 
 **How to talk about results once you have them.** Lead with the overall delta (A → B), then the hardness bucket with the biggest gain and *why* (usually schema linking and joins), then the largest remaining error category. If few-shot closes most of the gap, say so: it means much of the gain is format and convention, which is still a useful finding.
 
@@ -359,23 +380,23 @@ Answers are written to be said aloud in 30 to 60 seconds. Where a number is stil
 
 **Q30. What are the hardness levels?** Spider's official buckets based on counting SQL components: joins, conditions, GROUP BY, ORDER BY, nesting, set operations, aggregations. I ported the official function and checked it matches all 9,693 labels.
 
-**Q31. Where did fine-tuning help most?** \[TBD from the hardness table\]. Expected: medium and hard, where schema linking and joins dominate; least on extra hard, which needs multi-step reasoning a small model lacks.
+**Q31. Where did fine-tuning help most?** On the harder buckets. Easy barely moved (84.27 → 84.68, it was near ceiling), medium gained 8 points (62.11 → 70.18), hard 11.5 (52.87 → 64.37) and extra hard 10.8 (44.58 → 55.42). I expected extra hard to gain least; it gained almost as much as hard, because many extra-hard misses were join and alias errors, not reasoning failures. Runtime errors nearly halved, 154 → 82.
 
-**Q32. What were the main error types after fine-tuning?** \[TBD from `error_summary.md`\]. Explain the taxonomy is tree-based and heuristic, with a manual review column.
+**Q32. What were the main error types after fine-tuning?** Of 307 failures, 27% are execution errors (79 of 82 are still "no such column", picking a column through the wrong join alias), 21% wrong table, 14% join errors and 8% wrong column. So fine-tuning reduced schema-linking mistakes but they remain the main failure mode, which is why schema retrieval is first on my future-work list. Self-correction fixed only 3 of 82 retried errors; self-consistency @5 cut execution errors to 23. Explain the taxonomy is tree-based and heuristic, with a manual review column.
 
-**Q33. Is the improvement statistically significant?** With 1,034 paired questions, a McNemar test on the questions where only one system is right is the correct test. \[TBD: run it.\] As a rule of thumb, a difference of 3+ points on 1,034 questions is usually significant.
+**Q33. Is the improvement statistically significant?** With 1,034 paired questions, McNemar's test on the questions where only one system is right is the correct test. Self-consistency @5 vs greedy QLoRA: 58 questions only SC@5 gets right, 22 only greedy, exact p = 7×10⁻⁵, so significant. Self-correction vs greedy: 3 vs 0, p = 0.25, not significant. A bootstrap 95% interval on greedy QLoRA EX is 67.5 to 73.0. Zero-shot vs QLoRA needs the zero-shot predictions file: \[TBD, from `04_rank_ablation`\]. With a +7.25 point gap it is very likely significant, but I only claim it once I have run the test.
 
-**Q34. Why compare to few-shot?** It separates "the model needed examples of the format" from "the model needed weight updates". If 3-shot closes most of the gap, the gain is mostly convention; if fine-tuning beats it clearly, the adapter learned schema linking.
+**Q34. Why compare to few-shot?** It separates "the model needed examples of the format" from "the model needed weight updates". In my runs 3-shot was actually worse: 60.83 vs 63.06 zero-shot, better on hard (58.05 vs 52.87) but much worse on extra hard (34.94 vs 44.58), with more runtime errors and 3.5× slower generation. Three extra schemas crowd the context of a 1.5B model and the examples come from other databases, so they teach SQL style but not this schema. That is the case for fine-tuning.
 
 **Q35. What would break your evaluation?** A gold query that fails (the run aborts on purpose), a runaway query (5 s kill), a differing chat template between train and eval (prevented by one prompt builder), or quoting a partial run (marked `partial` in `metrics.json`).
 
 ### E. Inference and serving
 
-**Q36. How does self-correction work, and what can it not fix?** If the query errors, the SQLite error is appended and the model gets one more try. It fixes syntax and naming errors but not queries that run and return wrong rows, because there is no signal for those.
+**Q36. How does self-correction work, and what can it not fix?** If the query errors, the SQLite error is appended and the model gets one more try. It fixes syntax and naming errors but not queries that run and return wrong rows, because there is no signal for those. I also tried listing the real tables and columns in the retry after a "no such table/column" error: on the 82 failing dev queries it fixed 4, the same as the plain error message, because a 1.5B model tends to repeat the name or join it invented. It is still on in the demo since it costs nothing, but I would not claim it helps.
 
 **Q37. How does self-consistency work?** Sample 5 queries at temperature 0.7, execute them, group by result, take the majority; failing queries do not vote; ties go to greedy. It votes on what the query *returns*, not on its text, so differently written equivalent queries agree.
 
-**Q38. Why GGUF and llama.cpp?** The demo must run on a free CPU Space. bitsandbytes NF4 needs CUDA; llama.cpp runs quantized models fast on CPU. I merge the adapter into fp16 weights first, then quantize to Q4\_K\_M.
+**Q38. Why GGUF and llama.cpp?** The demo must run without a GPU. (Hugging Face now needs PRO for CPU Gradio Spaces, so the public demo is a static Space that runs the same GGUF in the visitor's browser with wllama, llama.cpp compiled to WebAssembly, and SQLite with sql.js.) bitsandbytes NF4 needs CUDA; llama.cpp runs quantized models fast on CPU. I merge the adapter into fp16 weights first, then quantize to Q4\_K\_M.
 
 **Q39. How do you prevent SQL injection or data damage?** Five layers: a parser-based guard that allows exactly one SELECT and executes SQL regenerated from the tree, a 500-row limit, a read-only connection, a SQLite authorizer that only permits reads, and a separate process killed after 5 seconds. Upload size and type checks on top. Validated on all 5,295 Spider gold queries without a false rejection.
 
@@ -385,7 +406,7 @@ Answers are written to be said aloud in 30 to 60 seconds. Where a number is stil
 
 **Q42. How would you scale this to many users?** Put an auth and rate-limiting proxy in front, run several model replicas (llama.cpp is one request at a time per context), move to GPU serving with batching (vLLM) for throughput, and cap query memory. The executor pool already isolates slow queries.
 
-**Q43. What is the latency?** \[TBD: measure `latency_ms` on the Space for typical Spider questions.\]
+**Q43. What is the latency?** Measured on a Ryzen 5 5500U laptop with Chinook questions: llama.cpp on CPU (the FastAPI path) takes about 2.5 s per query after a 16 s first call. In the browser demo, WebGPU takes 5 to 12 s per query (about 27 s for the first), and the WebAssembly CPU fallback 3 to 14 s after a roughly 2-minute first query. The browser first downloads the 986 MB model once (about 4 minutes here), then loads it from cache in about 6 s. On GPU in evaluation, greedy generation for all 1,034 dev questions took 695 s, about 0.7 s per question in batches of 16.
 
 ### F. Curveballs
 
@@ -407,7 +428,7 @@ Read this the morning of the interview.
 
 | Fact | Value |
 | --- | --- |
-| Base models | Qwen2.5-Coder-0.5B-Instruct / 1.5B-Instruct (config default 1.5B) |
+| Base models | Qwen2.5-Coder-1.5B-Instruct (0.5B also supported) |
 | Data | Spider 1.0: 8,230 train (135 DBs), 429 val (11 DBs, split by db\_id), 1,034 dev (20 DBs) |
 | Prompt | System + `### Schema` (DDL + 3 sample rows, 1,400-token budget) + `### Question` |
 | LoRA | r=16, alpha=32 (alpha/r=2), dropout 0, q/k/v/o/gate/up/down |
@@ -423,7 +444,7 @@ Read this the morning of the interview.
 | Serving | Merge to fp16, GGUF Q4\_K\_M, llama.cpp on CPU, FastAPI + Gradio |
 | Safety | Guard (1 SELECT, regenerated SQL), LIMIT 500, read-only, authorizer, subprocess with 5 s kill |
 | Tests | About 105 CPU tests in CI, ruff lint |
-| Headline | Zero-shot \[A\]% → fine-tuned \[B\]% EX, test-suite \[TBD\], \[C\]% trainable |
+| Headline | Zero-shot 63.06% (3-shot 60.83%) → fine-tuned 70.31% EX (SC@5 73.79%), test-suite 68.3% (SC@5 72.0%), 1.18% trainable |
 
 **Three sentences to never get wrong.**
 
