@@ -10,8 +10,9 @@ English.
 **GGUF:** [Rishabh763/text2sql-qwen2.5-coder-1.5b-spider-gguf](https://huggingface.co/Rishabh763/text2sql-qwen2.5-coder-1.5b-spider-gguf)
 
 **Headline.** On Spider dev (1,034 questions, 20 databases unseen in training), QLoRA with 1.18% of
-the parameters trainable lifts execution accuracy from **63.1% to 70.3%** (test-suite 68.3%), and to
-**73.8%** with self-consistency over 5 samples (test-suite 72.0%).
+the parameters trainable lifts execution accuracy from **63.1% to 70.3%** (test-suite **57.3% to
+68.3%**), and to **73.8%** with self-consistency over 5 samples (test-suite 72.0%). Rank 8, 16 and
+64 adapters score the same within noise.
 
 ## Problem
 
@@ -159,8 +160,8 @@ Qwen2.5-Coder-1.5B-Instruct in NF4 4-bit, greedy decoding, Spider dev. Execution
 
 | System | Easy (248) | Medium (446) | Hard (174) | Extra (166) | All (1034) | Test-suite |
 |---|---:|---:|---:|---:|---:|---:|
-| Zero-shot | 84.27 | 62.11 | 52.87 | 44.58 | 63.06 | not run |
-| Few-shot (k=3) | 82.26 | 59.64 | 58.05 | 34.94 | 60.83 | not run |
+| Zero-shot | 84.27 | 62.11 | 52.87 | 44.58 | 63.06 | 57.3 |
+| Few-shot (k=3) | 82.26 | 59.64 | 58.05 | 34.94 | 60.83 | 55.4 |
 | **QLoRA (r=16)** | 84.68 | 70.18 | 64.37 | 55.42 | **70.31** | 68.3 |
 | + self-correction | 85.08 | 70.63 | 64.37 | 55.42 | 70.60 | 68.6 |
 | + self-consistency @5 | **85.89** | **74.22** | **70.11** | **58.43** | **73.79** | **72.0** |
@@ -177,29 +178,37 @@ What the numbers say:
   3; 74 still failed to run after seeing the error message. Listing the real tables and columns
   in the retry (`--schema-hint`) does not help either: on the 82 dev queries that failed to run,
   retried once with the CPU GGUF, 4 became correct with the plain error message and 4 with the list
-  (`scripts/hint_retry_check.py`). The model tends to repeat its invented name or join.
+  (`scripts/hint_retry_check.py`). On the T4 with the real 4-bit adapter, `--self-correct` and
+  `--self-correct --schema-hint` both scored 70.60 EX and fixed the same 3 queries. The model tends
+  to repeat its invented name or join.
 * **Self-consistency is the strongest add-on** (+3.5 EX, +3.7 test-suite) but generation takes
   5.2x longer (3,627 s vs 695 s on a T4), so the demo uses greedy decoding with self-correction.
-* **Test-suite accuracy is 1.8 to 2 points below EX.** That is the share of queries that return the
-  right rows on the dev database by luck and fail on the distilled test-suite databases.
+* **Test-suite accuracy is 1.8 to 2 points below EX for the adapters, but 5.8 for zero-shot.** That
+  gap is the share of queries that return the right rows on the dev database by luck and fail on the
+  distilled test-suite databases. The base model gets lucky more often, so on the stricter metric
+  fine-tuning gains 11.0 points (57.3 to 68.3), not 7.3.
 * **Significance.** Paired exact McNemar tests on the 1,034 questions: self-consistency @5 beats
   greedy QLoRA (58 questions only it gets right, 22 only greedy, p = 7e-5); self-correction does
-  not (3 vs 0, p = 0.25). A bootstrap 95% interval for greedy QLoRA EX is 67.5 to 73.0. The
-  zero-shot comparison needs the zero-shot `predictions.jsonl`, produced by
-  `notebooks/04_rank_ablation.ipynb`.
+  not (3 vs 0, p = 0.25). QLoRA beats zero-shot (152 vs 77, p = 8e-7); few-shot vs zero-shot is not
+  significant (81 vs 104, p = 0.11). A bootstrap 95% interval for greedy QLoRA EX is 67.5 to 73.0.
 
-| Rank | Trainable parameters | Val loss | EX |
-|---:|---:|---:|---:|
-| 8 | 9,232,384 (0.59%) | not run | not run |
-| 16 | 18,464,768 (1.18%) | 0.2194 | 70.31 |
-| 64 | 73,859,072 (4.57%) | not run | not run |
+Rank ablation (same data, 2 epochs, `alpha/r = 2`, best epoch kept; greedy EX on Spider dev):
 
-Training took 145 min on one T4 (2 epochs, 1,030 steps). Val loss was best after epoch 1 (0.2194)
-and rose after epoch 2 (0.2674) while train loss kept falling, so the second epoch overfits;
+| Rank | Trainable parameters | Best val loss | EX | Test-suite | Runtime errors | Train time (T4) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 8 | 9,232,384 (0.59%) | **0.2072** | **70.60** | 66.9 | 93 | 129 min |
+| 16 | 18,464,768 (1.18%) | 0.2194 | 70.31 | **68.3** | **82** | 145 min |
+| 64 | 73,859,072 (4.57%) | 0.2213 | 70.21 | 66.9 | 104 | 161 min |
+
+**Rank does not matter here.** EX spans 0.4 points and test-suite 1.4 points across an 8x range of
+trainable parameters, and no pair differs significantly (McNemar p = 0.84 for r=8 vs 16, 1.0 for
+16 vs 64, 0.81 for 8 vs 64). r=8 has the lowest validation loss and trains 20% faster than r=64.
+At about 8,000 examples the task does not need more adapter capacity; more data or better schema
+linking would matter more. For every rank, val loss was best after epoch 1 and rose after epoch 2
+(r=16: 0.2194 to 0.2674) while train loss kept falling, so the second epoch overfits;
 `load_best_model_at_end` keeps epoch 1, which is the published adapter.
 
-Parameter counts are exact: `tests/test_train.py` checks them against PEFT. The r=8 and r=64 runs
-need a GPU and have not been done yet; see [Rank ablation on Kaggle](#rank-ablation-on-kaggle).
+Parameter counts are exact: `tests/test_train.py` checks them against PEFT.
 
 ### Rank ablation on Kaggle
 
@@ -259,24 +268,25 @@ another reason may be mislabeled. `errors.csv` has an empty `review` column for 
 
 Primary category of each failure, from `error_summary.md`:
 
-| Category | QLoRA | + self-correction | + self-consistency @5 |
-|---|---:|---:|---:|
-| execution_error | 82 | 74 | 23 |
-| wrong_table | 64 | 67 | 76 |
-| join_error | 44 | 45 | 44 |
-| wrong_column | 25 | 26 | 29 |
-| order_limit_distinct | 15 | 15 | 16 |
-| aggregation_error | 14 | 14 | 16 |
-| value_literal_mismatch | 14 | 14 | 15 |
-| missing / extra group_by | 8 | 8 | 6 |
-| nesting | 0 | 0 | 2 |
-| other | 41 | 41 | 44 |
-| **total failures** | **307** | **304** | **271** |
+| Category | Zero-shot | QLoRA | + self-correction | + self-consistency @5 |
+|---|---:|---:|---:|---:|
+| execution_error | 154 | 82 | 74 | 23 |
+| wrong_table | 72 | 64 | 67 | 76 |
+| join_error | 57 | 44 | 45 | 44 |
+| wrong_column | 21 | 25 | 26 | 29 |
+| order_limit_distinct | 10 | 15 | 15 | 16 |
+| aggregation_error | 15 | 14 | 14 | 16 |
+| value_literal_mismatch | 14 | 14 | 14 | 15 |
+| missing / extra group_by | 6 | 8 | 8 | 6 |
+| nesting | 0 | 0 | 0 | 2 |
+| other | 33 | 41 | 41 | 44 |
+| **total failures** | **382** | **307** | **304** | **271** |
 
 Schema linking is the main remaining problem: execution errors (almost all invented columns), wrong
 tables and joins make up 62% of QLoRA's failures. Self-consistency removes most execution errors
 because a query that crashes rarely wins the vote, but some of those questions then surface as
-wrong-table answers instead. The zero-shot baseline had 154 runtime errors.
+wrong-table answers instead. Fine-tuning removed 75 failures in total, and 72 of them were
+execution errors: the adapter mostly stops the model from writing queries that cannot run.
 
 ## Serving
 
